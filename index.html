@@ -43,7 +43,7 @@ body {
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
-.wrap { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
 h1 { font-family: var(--font-display); font-size: 2rem; margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
 .sub { color: var(--muted); margin: 4px 0 0; }
 button, input { font: inherit; color: inherit; }
@@ -55,6 +55,13 @@ button, input { font: inherit; color: inherit; }
 .login { text-align: center; padding: 40px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .login p { margin: 0; color: var(--muted); }
 #app { display: flex; flex-direction: column; gap: 20px; }
+.add-goal { max-width: 680px; }
+#goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.goal-grip { cursor: grab; color: var(--muted); user-select: none; touch-action: none; padding: 2px 6px 2px 0; font-size: 18px; line-height: 1; letter-spacing: -2px; align-self: center; }
+.goal-grip:active { cursor: grabbing; }
+.goal-head .title-wrap { display: flex; gap: 6px; min-width: 0; align-items: baseline; }
+.sortable-ghost { opacity: .4; }
+.sortable-chosen { box-shadow: 0 6px 20px rgba(0,0,0,.2); }
 
 .overall { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
 .overall .bar { flex: 1; }
@@ -89,16 +96,11 @@ button, input { font: inherit; color: inherit; }
 
 ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); background: var(--surface); }
-li .grip { cursor: grab; color: var(--muted); user-select: none; touch-action: none; padding: 2px 4px; font-size: 16px; line-height: 1; letter-spacing: -2px; }
-li .grip:active { cursor: grabbing; }
 li .check { display: flex; align-items: center; gap: 8px; flex: none; }
 li input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; margin: 0; }
 li .time { font-family: var(--font-display); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 99px; }
 li .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 li.done .text { color: var(--muted); text-decoration: line-through; }
-.sortable-ghost { opacity: .4; }
-.sortable-chosen { box-shadow: 0 4px 16px rgba(0,0,0,.18); }
-
 .icon-btn { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px 8px; border-radius: 6px; font-size: 13px; }
 .icon-btn:hover { color: var(--danger); background: var(--accent-soft); }
 .empty { color: var(--muted); text-align: center; padding: 28px 0; border: 1px dashed var(--line); border-radius: 12px; }
@@ -113,7 +115,7 @@ li.done .text { color: var(--muted); text-decoration: line-through; }
 <div class="wrap">
   <header>
     <h1>Meus Objetivos</h1>
-    <p class="sub">Crie objetivos, ordene as tarefas por prioridade, use o cronômetro e acompanhe o tempo de cada uma.</p>
+    <p class="sub">Crie objetivos, ordene os objetivos por prioridade, use o cronômetro e acompanhe o tempo de cada uma.</p>
   </header>
 
   <div class="userbar" id="userbar" hidden>
@@ -139,7 +141,7 @@ li.done .text { color: var(--muted); text-decoration: line-through; }
       <button class="btn" type="submit">Adicionar objetivo</button>
     </form>
 
-    <main id="goals" style="display:flex;flex-direction:column;gap:16px"></main>
+    <main id="goals"></main>
   </div>
 </div>
 
@@ -217,10 +219,9 @@ function pctOf(g) {
 
 function toggleTask(g, t, checked) {
   if (checked) {
-    // tempo da tarefa = tempo do cronômetro menos o que já foi atribuído às outras tarefas concluídas
-    const used = g.tasks.reduce((s, x) => s + (x.done && x !== t ? (x.timeMs || 0) : 0), 0);
+    // marca o instante do cronômetro do objetivo em que a tarefa foi concluída
     t.done = true;
-    t.timeMs = Math.max(0, elapsed(g) - used);
+    t.timeMs = elapsed(g);
     if (g.tasks.every((x) => x.done)) pauseTimer(g);   // objetivo concluído: para o cronômetro
   } else {
     t.done = false;
@@ -252,7 +253,13 @@ function render() {
     const doneCount = g.tasks.filter((t) => t.done).length;
     const running = !!g.timerStart;
 
-    const head = el("div", { class: "goal-head" }, [el("h2", { text: g.title }), el("span", { class: "pct", text: p + "%" })]);
+    const head = el("div", { class: "goal-head" }, [
+      el("div", { class: "title-wrap" }, [
+        el("span", { class: "goal-grip", title: "Arraste para reordenar o objetivo", "aria-hidden": "true", text: "⋮⋮" }),
+        el("h2", { text: g.title })
+      ]),
+      el("span", { class: "pct", text: p + "%" })
+    ]);
     const bar = el("div", { class: "bar", role: "progressbar", "aria-valuenow": String(p), "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Progresso de " + g.title }, [el("i", { style: "width:" + p + "%" })]);
     const meta = el("div", { class: "meta" }, [
       el("span", { text: doneCount + " de " + g.tasks.length + " tarefas concluídas" }),
@@ -273,28 +280,16 @@ function render() {
       cb.checked = !!t.done;
       cb.addEventListener("change", () => toggleTask(g, t, cb.checked));
       const checkWrap = el("span", { class: "check" }, [cb]);
-      if (t.done) checkWrap.appendChild(el("span", { class: "time", title: "Tempo até concluir", text: fmt(t.timeMs || 0) }));
+      if (t.done) checkWrap.appendChild(el("span", { class: "time", title: "Concluída aos " + fmt(t.timeMs || 0) + " do cronômetro", text: fmt(t.timeMs || 0) }));
       const delBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Excluir tarefa", text: "Excluir" });
       delBtn.addEventListener("click", () => { g.tasks = g.tasks.filter((x) => x.id !== t.id); save(); render(); });
       const li = el("li", { class: t.done ? "done" : "", "data-id": t.id }, [
-        el("span", { class: "grip", title: "Arraste para reordenar", "aria-hidden": "true", text: "⋮⋮" }),
         checkWrap,
         el("span", { class: "text", text: t.text }),
         delBtn
       ]);
       list.appendChild(li);
     });
-    if (window.Sortable && g.tasks.length > 1) {
-      window.Sortable.create(list, {
-        handle: ".grip", animation: 150, ghostClass: "sortable-ghost", chosenClass: "sortable-chosen",
-        onEnd: () => {
-          const order = Array.from(list.querySelectorAll("li")).map((li) => li.dataset.id);
-          g.tasks.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-          save(); render();
-        }
-      });
-    }
-
     const input = el("input", { type: "text", id: "ti-" + g.id, placeholder: "Nova tarefa", "aria-label": "Nova tarefa para " + g.title, maxlength: "120", required: "" });
     const form = el("form", { class: "add-task" }, [input, el("button", { class: "btn small", type: "submit", text: "Adicionar" })]);
     form.addEventListener("submit", (e) => {
@@ -313,7 +308,7 @@ function render() {
       else { del.dataset.armed = "1"; del.textContent = "Clique de novo para confirmar"; del.style.color = "var(--danger)"; }
     });
 
-    root.appendChild(el("section", { class: "goal" }, [head, bar, meta, timer, list, form, del]));
+    root.appendChild(el("section", { class: "goal", "data-id": g.id }, [head, bar, meta, timer, list, form, del]));
   });
 
   let total = 0, done = 0;
@@ -331,6 +326,17 @@ setInterval(() => {
     if (g) c.textContent = fmt(elapsed(g));
   });
 }, 1000);
+
+if (window.Sortable) {
+  window.Sortable.create($("goals"), {
+    handle: ".goal-grip", animation: 150, ghostClass: "sortable-ghost", chosenClass: "sortable-chosen",
+    onEnd: () => {
+      const order = Array.from($("goals").children).map((c) => c.dataset.id);
+      state.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      save(); render();
+    }
+  });
+}
 
 $("goal-form").addEventListener("submit", (e) => {
   e.preventDefault();
